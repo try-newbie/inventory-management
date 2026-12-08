@@ -6,6 +6,7 @@ export default {
     orders: 'Orders',
     finance: 'Finance',
     demandForecast: 'Demand Forecast',
+    restocking: 'Restocking',
     companyName: 'Catalyst Components',
     subtitle: 'Inventory Management System'
   },
@@ -112,7 +113,13 @@ export default {
     onTimeDelivery: 'On-Time Delivery',
     itemsCount: '{count} items',
     quantity: 'Qty',
+    submittedOrders: 'Submitted Orders',
+    noSubmittedOrders: 'No restocking orders have been submitted yet.',
+    leadTimeDays: '{count} days',
+    itemLeadTime: 'Lead time: {count} days',
     table: {
+      submittedDate: 'Submitted',
+      leadTime: 'Lead Time',
       orderNumber: 'Order Number',
       orderId: 'Order ID',
       orderDate: 'Order Date',
@@ -188,6 +195,48 @@ export default {
     }
   },
 
+  // Restocking
+  restocking: {
+    title: 'Restocking',
+    description: 'Choose a budget and place a restocking order for items with forecasted demand above current demand',
+    budget: 'Budget',
+    budgetSlider: 'Restocking budget',
+    stats: {
+      budget: 'Budget',
+      orderTotal: 'Order Total',
+      remaining: 'Remaining Budget',
+      itemsCovered: 'Items Covered'
+    },
+    itemsCoveredValue: '{covered} of {total}',
+    recommendation: 'Recommended Order',
+    table: {
+      sku: 'SKU',
+      itemName: 'Item Name',
+      trend: 'Trend',
+      shortfall: 'Shortfall',
+      quantity: 'Recommended Qty',
+      unitCost: 'Unit Cost',
+      lineTotal: 'Line Total'
+    },
+    partial: 'Partial',
+    partialHint: 'Budget covers only part of the shortfall',
+    empty: 'The current budget does not cover any items. Increase the budget to see recommendations.',
+    placeOrder: 'Place Order',
+    submitting: 'Submitting...',
+    successTitle: 'Order submitted',
+    orderNumber: 'Order number',
+    total: 'Total',
+    leadTime: 'Lead time',
+    leadTimeDays: '{count} days',
+    expectedDelivery: 'Expected delivery',
+    viewOrder: 'View in Orders',
+    nothingToRestock: 'There are no items that need restocking right now.',
+    errorOverBudget: 'The order total exceeds the budget. Adjust the budget and try again.',
+    errorItemUnavailable: 'One or more items are no longer available. Reload the page and try again.',
+    errorGeneric: 'The order could not be submitted. Please try again.',
+    loadError: 'Failed to load restocking data'
+  },
+
   // Filters
   filters: {
     timePeriod: 'Time Period',
@@ -204,6 +253,7 @@ export default {
     shipped: 'Shipped',
     processing: 'Processing',
     backordered: 'Backordered',
+    submitted: 'Submitted',
     inStock: 'In Stock',
     lowStock: 'Low Stock',
     adequate: 'Adequate'

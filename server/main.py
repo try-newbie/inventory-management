@@ -1,8 +1,11 @@
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+import math
+from datetime import datetime, timedelta
+from threading import Lock
 from typing import List, Optional
-from pydantic import BaseModel
-from mock_data import inventory_items, orders, demand_forecasts, backlog_items, spending_summary, monthly_spending, category_spending, recent_transactions, purchase_orders
+from pydantic import BaseModel, Field
+from mock_data import inventory_items, orders, demand_forecasts, backlog_items, spending_summary, monthly_spending, category_spending, recent_transactions, purchase_orders, restocking_orders
 
 app = FastAPI(title="Factory Inventory Management System")
 
@@ -45,6 +48,32 @@ def apply_filters(items: list, warehouse: Optional[str] = None, category: Option
         filtered = [item for item in filtered if item.get('status', '').lower() == status.lower()]
 
     return filtered
+
+# Supplier lead times in days for restocking orders, keyed by SKU prefix.
+# Demand forecast items carry no category or supplier field, so the prefix
+# (the part of the SKU before the dash) is the only stable grouping available.
+LEAD_TIME_DAYS_BY_SKU_PREFIX = {
+    'WDG': 10,
+    'BRG': 14,
+    'GSK': 7,
+    'MTR': 28,
+    'FLT': 5,
+    'VLV': 21,
+    'PSU': 12,
+    'SNR': 18,
+    'CTL': 25
+}
+DEFAULT_LEAD_TIME_DAYS = 14
+
+# FastAPI runs sync handlers in a thread pool, so two POSTs can overlap.
+# Numbering an order and appending it must happen as one step, otherwise both
+# requests read the same list length and get the same id and order number.
+restocking_orders_lock = Lock()
+
+def get_lead_time_days(sku: str) -> int:
+    """Return the delivery lead time in days for a SKU"""
+    prefix = sku.split('-')[0].upper()
+    return LEAD_TIME_DAYS_BY_SKU_PREFIX.get(prefix, DEFAULT_LEAD_TIME_DAYS)
 
 # CORS middleware
 app.add_middleware(
@@ -89,6 +118,7 @@ class DemandForecast(BaseModel):
     forecasted_demand: int
     trend: str
     period: str
+    unit_cost: Optional[float] = None
 
 class BacklogItem(BaseModel):
     id: str
@@ -119,6 +149,33 @@ class CreatePurchaseOrderRequest(BaseModel):
     unit_cost: float
     expected_delivery_date: str
     notes: Optional[str] = None
+
+class RestockingOrderItemRequest(BaseModel):
+    sku: str
+    quantity: int = Field(gt=0)
+
+class CreateRestockingOrderRequest(BaseModel):
+    budget: float = Field(gt=0)
+    items: List[RestockingOrderItemRequest] = Field(min_length=1)
+
+class RestockingOrderItem(BaseModel):
+    sku: str
+    name: str
+    quantity: int
+    unit_cost: float
+    line_total: float
+    lead_time_days: int
+
+class RestockingOrder(BaseModel):
+    id: str
+    order_number: str
+    items: List[RestockingOrderItem]
+    total_cost: float
+    budget: float
+    status: str
+    order_date: str
+    lead_time_days: int
+    expected_delivery: str
 
 # API endpoints
 @app.get("/")
@@ -178,6 +235,84 @@ def get_backlog():
         item_dict["has_purchase_order"] = has_po
         result.append(item_dict)
     return result
+
+@app.get("/api/restocking/orders", response_model=List[RestockingOrder])
+def get_restocking_orders():
+    """Get submitted restocking orders, newest first"""
+    return list(reversed(restocking_orders))
+
+@app.post("/api/restocking/orders", response_model=RestockingOrder, status_code=201)
+def create_restocking_order(request: CreateRestockingOrderRequest):
+    """Submit a restocking order for demand forecast items"""
+    # Infinity passes the gt=0 check but cannot be serialised to JSON, so a
+    # stored order with an infinite budget would make every later read of the
+    # order list fail. It is rejected here and not with a Pydantic constraint
+    # because FastAPI's 422 response echoes the offending input, which itself
+    # fails to serialise and turns the rejection into a 500.
+    if not math.isfinite(request.budget):
+        raise HTTPException(status_code=400, detail="Budget must be a finite number")
+
+    forecasts_by_sku = {forecast["item_sku"]: forecast for forecast in demand_forecasts}
+
+    # A SKU listed twice would be priced as two lines and make the per-item
+    # lead time ambiguous, so reject it instead of silently merging.
+    requested_skus = [item.sku for item in request.items]
+    if len(set(requested_skus)) != len(requested_skus):
+        raise HTTPException(status_code=400, detail="Each SKU may only appear once in an order")
+
+    order_items = []
+    for item in request.items:
+        forecast = forecasts_by_sku.get(item.sku)
+        if not forecast:
+            raise HTTPException(status_code=404, detail=f"Item {item.sku} not found in demand forecasts")
+        if forecast.get("unit_cost") is None:
+            raise HTTPException(status_code=400, detail=f"Item {item.sku} has no unit cost and cannot be ordered")
+
+        # The request carries only SKU and quantity. Name and price are taken
+        # from server data so a client cannot submit its own prices. Quantity
+        # is limited by the budget only, not by the forecast shortfall.
+        # The price is rounded to cents before multiplying because the client
+        # does the same; otherwise a cost with more than two decimals could
+        # give a server total above a budget the client filled exactly.
+        unit_cost = round(forecast["unit_cost"], 2)
+        order_items.append({
+            "sku": item.sku,
+            "name": forecast["item_name"],
+            "quantity": item.quantity,
+            "unit_cost": unit_cost,
+            "line_total": round(item.quantity * unit_cost, 2),
+            "lead_time_days": get_lead_time_days(item.sku)
+        })
+
+    total_cost = round(sum(item["line_total"] for item in order_items), 2)
+    # Half-cent tolerance so float rounding cannot reject an order that
+    # exactly uses the budget.
+    if total_cost > request.budget + 0.005:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Order total {total_cost:.2f} exceeds budget {request.budget:.2f}"
+        )
+
+    # Items ship separately, so the order is complete when the slowest
+    # item arrives: the order lead time is the longest item lead time.
+    lead_time_days = max(item["lead_time_days"] for item in order_items)
+    order_date = datetime.now().replace(microsecond=0)
+
+    with restocking_orders_lock:
+        sequence = len(restocking_orders) + 1
+        order = {
+            "id": f"rst-{sequence}",
+            "order_number": f"RST-{sequence:04d}",
+            "items": order_items,
+            "total_cost": total_cost,
+            "budget": request.budget,
+            "status": "Submitted",
+            "order_date": order_date.isoformat(),
+            "lead_time_days": lead_time_days,
+            "expected_delivery": (order_date + timedelta(days=lead_time_days)).isoformat()
+        }
+        restocking_orders.append(order)
+    return order
 
 @app.get("/api/dashboard/summary")
 def get_dashboard_summary(

@@ -6,6 +6,7 @@ export default {
     orders: '注文',
     finance: '財務',
     demandForecast: '需要予測',
+    restocking: '補充発注',
     companyName: '触媒コンポーネンツ',
     subtitle: '在庫管理システム'
   },
@@ -112,7 +113,13 @@ export default {
     onTimeDelivery: '定時配達',
     itemsCount: '{count}件',
     quantity: '数量',
+    submittedOrders: '発注済みの注文',
+    noSubmittedOrders: '補充発注はまだありません。',
+    leadTimeDays: '{count}日',
+    itemLeadTime: 'リードタイム: {count}日',
     table: {
+      submittedDate: '発注日',
+      leadTime: 'リードタイム',
       orderNumber: '注文番号',
       orderId: '注文ID',
       orderDate: '注文日',
@@ -188,6 +195,48 @@ export default {
     }
   },
 
+  // Restocking
+  restocking: {
+    title: '補充発注',
+    description: '予算を選択し、予測需要が現在の需要を上回る品目の補充発注を行います',
+    budget: '予算',
+    budgetSlider: '補充発注の予算',
+    stats: {
+      budget: '予算',
+      orderTotal: '発注合計',
+      remaining: '残りの予算',
+      itemsCovered: '対象品目'
+    },
+    itemsCoveredValue: '{total}件中{covered}件',
+    recommendation: '推奨発注内容',
+    table: {
+      sku: 'SKU',
+      itemName: '品目名',
+      trend: 'トレンド',
+      shortfall: '不足数',
+      quantity: '推奨数量',
+      unitCost: '単価',
+      lineTotal: '小計'
+    },
+    partial: '一部のみ',
+    partialHint: '予算では不足数の一部しか補えません',
+    empty: '現在の予算では対象となる品目がありません。予算を増やすと推奨内容が表示されます。',
+    placeOrder: '発注する',
+    submitting: '送信中...',
+    successTitle: '発注が完了しました',
+    orderNumber: '注文番号',
+    total: '合計',
+    leadTime: 'リードタイム',
+    leadTimeDays: '{count}日',
+    expectedDelivery: '納品予定日',
+    viewOrder: '注文一覧で確認',
+    nothingToRestock: '現在、補充が必要な品目はありません。',
+    errorOverBudget: '発注合計が予算を超えています。予算を調整してもう一度お試しください。',
+    errorItemUnavailable: '利用できなくなった品目があります。ページを再読み込みしてもう一度お試しください。',
+    errorGeneric: '発注を送信できませんでした。もう一度お試しください。',
+    loadError: '補充発注データの読み込みに失敗しました'
+  },
+
   // Filters
   filters: {
     timePeriod: '期間',
@@ -204,6 +253,7 @@ export default {
     shipped: '出荷済み',
     processing: '処理中',
     backordered: 'バックオーダー',
+    submitted: '発注済み',
     inStock: '在庫あり',
     lowStock: '在庫僅少',
     adequate: '適量'
@@ -328,6 +378,13 @@ export default {
 
   // Product Names
   productNames: {
+    'Industrial Widget Type A': '産業用ウィジェット タイプA',
+    'Steel Bearing Assembly': 'スチールベアリング組立',
+    'High-Temperature Gasket': '耐熱ガスケット',
+    'Electric Motor 5HP': '電動モータ5HP',
+    'Oil Filter Cartridge': 'オイルフィルターカートリッジ',
+    'Pressure Relief Valve': '圧力逃し弁',
+    'Logic Controller Board': 'ロジックコントローラボード',
     'Single Layer PCB Assembly': '単層PCB組立',
     'Dual Layer PCB Assembly': '二層PCB組立',
     'Multi Layer PCB Assembly': '多層PCB組立',
